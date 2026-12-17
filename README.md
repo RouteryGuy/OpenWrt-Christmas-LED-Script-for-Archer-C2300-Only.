@@ -1,6 +1,8 @@
 # OpenWrt-Christmas-LED-Script-for-Archer-C2300-Only.
 
 
+Code assisted by: Gemini Hydrogen on web browser
+
 Christmas LED Script for the Archer C2300 V1 only. No universal script exists for any router (means this script is not universally compatible with all routers only the C2300 V1)
 
 
