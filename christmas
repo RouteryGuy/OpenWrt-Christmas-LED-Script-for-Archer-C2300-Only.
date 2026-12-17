@@ -1,0 +1,171 @@
+#!/usr/bin/ucode
+import { lsdir, open, readfile, writefile } from 'fs';
+
+let mode = ARGV[0] || "auto";
+let state_file = "/tmp/christmas.mode";
+let pid_file = "/tmp/christmas.pid";
+
+function kill_worker() {
+    let old = trim(readfile(pid_file) || "");
+    if (length(old) > 0) {
+        system(`kill -9 ${old} 2>/dev/null`);
+        writefile(pid_file, "");
+    }
+    for (let d in lsdir("/proc")) { if (match(d, /^[0-9]+$/) && index(readfile(`/proc/${d}/cmdline`) || "", "_run") >= 0) system(`kill -9 ${d} 2>/dev/null`); }
+}
+
+if (mode == "off" || mode == "stop") {
+    writefile(state_file, "0");
+    kill_worker();
+    system("/etc/init.d/led restart >/dev/null 2>&1");
+    print("Christmas OFF. Normal router LEDs restored.\n");
+    exit(0);
+}
+
+if (mode == "next") {
+    let cur = trim(readfile(state_file) || "0");
+    let nxt = (cur == "1") ? "2" : (cur == "2") ? "3" : (cur == "3") ? "4" :
+              (cur == "4") ? "5" : (cur == "5") ? "6" : (cur == "6") ? "7" : "1";
+    system(`/usr/bin/christmas ${nxt}`);
+    exit(0);
+}
+
+// Automatically fork any mode into background and return immediately to prompt
+if (mode != "_run") {
+    let sub = (mode == "background" || mode == "bg") ? (ARGV[1] || "auto") : mode;
+    let sec = (mode == "background" || mode == "bg") ? (ARGV[2] || "15") : (ARGV[1] || "15");
+
+    if (index(["1","2","3","4","5","6","7","auto"], sub) < 0) {
+        print("Usage: christmas [1..7 | auto [sec] | next | off]\n");
+        exit(1);
+    }
+
+    kill_worker();
+    writefile(state_file, sub);
+    system(`(/usr/bin/christmas _run ${sub} ${sec} </dev/null >/dev/null 2>&1 &)`);
+    print(`Christmas (${sub}) running in background! Use 'christmas off' to restore LEDs.\n`);
+    exit(0);
+}
+
+// Background worker execution (_run)
+mode = ARGV[1] || "auto";
+let sec_arg = ARGV[2] || "15";
+system(`echo $PPID > ${pid_file}`);
+
+let cycle_us = int(sec_arg) * 1000000;
+let leds = ["white:backlight","blue:2ghz","blue:5ghz","blue:wan","blue:lan","blue:wps","blue:usb2","blue:usb3","blue:power"];
+let dists = []; push(dists, 3.5, 2.5, 1.5, 0.5, 0.5, 1.5, 2.5, 3.5, 4.5);
+let dk = [], tw = [];
+for (let i = 0; i < 9; i++) { push(dk, 0.0); push(tw, 0.0); }
+
+let cleanup = () => { system('/etc/init.d/led restart >/dev/null 2>&1'); exit(0); };
+signal('SIGHUP', 'ignore'); signal('SIGINT', cleanup); signal('SIGTERM', cleanup);
+
+function fast_sin(x) {
+    x = x % 6.2831853;
+    if (x > 3.14159265) x -= 6.2831853;
+    if (x < -3.14159265) x += 6.2831853;
+    let y = 1.27323954 * x - 0.40528473 * x * (x < 0 ? -x : x);
+    return 0.225 * (y * (y < 0 ? -y : y) - y) + y;
+}
+
+let fds = [];
+for (let led in leds) {
+    writefile(`/sys/class/leds/${led}/trigger`, "none\n");
+    writefile(`/sys/class/leds/${led}/brightness`, "0\n");
+    push(fds, open(`/sys/class/leds/${led}/brightness`, "w"));
+}
+writefile("/sys/class/leds/amber:wan/trigger", "none\n");
+writefile("/sys/class/leds/amber:wan/brightness", "0\n");
+
+function now_us() { let t = clock(true); return (t[0] * 1000000) + int(t[1] / 1000); }
+let seed = now_us() & 0x7fffffff;
+function rand() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; }
+
+function frame(lv) {
+    let t0 = now_us(), on = [];
+    for (let i = 0; i < 9; i++) {
+        let b = lv[i] < 0 ? 0 : (lv[i] > 1 ? 1 : lv[i]);
+        let us = int(b * b * b * 10000);
+        push(on, us);
+        if (us > 150) { fds[i].seek(0, 0); fds[i].write("1\n"); fds[i].flush(); }
+    }
+    while (true) {
+        let el = now_us() - t0;
+        if (el >= 10000) break;
+        for (let i = 0; i < 9; i++) {
+            if (on[i] > 0 && el >= on[i]) { fds[i].seek(0, 0); fds[i].write("0\n"); fds[i].flush(); on[i] = -1; }
+        }
+    }
+}
+
+function blast_and_fade() {
+    writefile("/sys/class/leds/amber:wan/brightness", "1\n");
+    for (let r = 0.5; r <= 5.5; r += 0.9) {
+        let w = []; for (let i = 0; i < 9; i++) push(w, dists[i] <= r ? 1.0 : 0.0);
+        frame(w); frame(w);
+    }
+    writefile("/sys/class/leds/amber:wan/brightness", "0\n");
+    let emb = [], dec = [];
+    for (let i = 0; i < 9; i++) { push(emb, 0.65 + (rand() % 35) / 100.0); push(dec, 0.011 + (rand() % 15) / 1000.0); }
+    for (let s = 0; s < 75; s++) {
+        let lv = [];
+        for (let i = 0; i < 9; i++) {
+            push(lv, emb[i] + ((rand() % 11) == 0 && emb[i] > 0.15 ? 0.3 : 0.0));
+            emb[i] = emb[i] > dec[i] ? emb[i] - dec[i] : 0.0;
+        }
+        frame(lv);
+    }
+    for (let p = 0; p < 45; p++) frame(dk);
+}
+
+function run_mode(m, limit) {
+    let st = now_us(), t = 0.0, pos = 10.5, dir = 0.16;
+    writefile("/sys/class/leds/amber:wan/brightness", "0\n");
+    while (limit == 0 || (now_us() - st) < limit) {
+        let lv = [];
+        if (m == "1") { for (let i = 0; i < 9; i++) push(lv, (fast_sin(t - i * 0.45) + 1) / 2); frame(lv); t += 0.035; }
+        else if (m == "2") {
+            for (let i = 0; i < 9; i++) { let d = i - pos; push(lv, (d >= 0 && d <= 3.5) ? 1 - d / 3.5 : (d < 0 && d > -0.6 ? 1 + d / 0.6 : 0)); }
+            frame(lv); pos -= 0.14; if (pos < -3) pos = 10.5;
+        }
+        else if (m == "3") { for (let i = 0; i < 9; i++) push(lv, (fast_sin(t - dists[i] * 0.85) + 1) / 2); frame(lv); t += 0.06; }
+        else if (m == "4") {
+            for (let i = 0; i < 9; i++) { let d = i - pos; if (d < 0) d = -d; push(lv, d < 2.2 ? 1 - d / 2.2 : 0); }
+            frame(lv); pos += dir; if (pos >= 8) { pos = 8; dir = -dir; } if (pos <= 0) { pos = 0; dir = -dir; }
+        }
+        else if (m == "5") {
+            if ((rand() % 6) == 0) { let k = rand() % 9; if (tw[k] < 0.25) tw[k] = 1.0; }
+            frame(tw); for (let i = 0; i < 9; i++) tw[i] = tw[i] > 0.15 ? tw[i] - 0.022 : 0.15;
+        }
+        else if (m == "6") {
+            for (let f = 0.0; f <= 3.5; f += 0.055) {
+                let fl = []; for (let i = 0; i < 9; i++) { let d = f - i; push(fl, (d >= 0 && d <= 1.5) ? 0.95 * (1 - d / 1.5) : 0); }
+                frame(fl);
+            }
+            for (let h = 0; h < 15; h++) frame(dk);
+            blast_and_fade();
+        }
+        else if (m == "7") {
+            for (let f = 0; f < 150; f++) {
+                let hv = (fast_sin(f * 0.08) + 1) / 2, wb = fast_sin(f * 0.12) * 0.6, ul = [];
+                for (let i = 0; i < 9; i++) { let d = i - (3.5 + wb); if (d < 0) d = -d; push(ul, d < 1.8 ? (0.55 + 0.45 * hv) * (1 - d / 2.2) : 0); }
+                frame(ul);
+            }
+            for (let f = 0; f < 130; f++) {
+                let al = fast_sin(f * (0.15 + f * 0.004)) > 0 ? 1 : 0, jt = ((rand() % 3) - 1) * 0.5, ul = [];
+                writefile("/sys/class/leds/amber:wan/brightness", al ? "1\n" : "0\n");
+                for (let i = 0; i < 9; i++) { let d = i - (3.5 + jt); if (d < 0) d = -d; push(ul, (i != 3 && d < 1.6 && al) ? (0.45 + f / 260.0) * (1 - d / 1.8) : 0); }
+                frame(ul);
+            }
+            blast_and_fade();
+        }
+    }
+}
+
+if (mode == "auto") {
+    let ms = ["1","2","3","4","5","6","7"];
+    while (true) for (let m in ms) { run_mode(m, cycle_us); }
+} else {
+    run_mode(mode, 0);
+}
