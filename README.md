@@ -1,16 +1,44 @@
 # OpenWrt-Christmas-LED-Script-for-Archer-C2300-Only.
 
 
-Christmas LED Script for the Archer C2300 V1 only. No universal script exists. 
+Christmas LED Script for the Archer C2300 V1 only. No universal script exists for any router (means this script is not universally compatible with all routers only the C2300 V1)
 
 
 Modes: Auto, 1,2,3,4,5,6,7,next example: "christmas auto" "christmas 3" "christmas next" (Note: "christmas next" can be used to go to the next 
-
 christmas mode no matter in auto or a specific mode.)
 
 
 Time: Only use in auto. Example: "christmas auto 15" Format: [christmas] [auto] [TIME]
 
+Installation:
+
+1. Run this:
+
+```sh
+eval "$(printf 'uclient-fetch -O /usr/bin/christmas "https://raw.%s/RouteryGuy/OpenWrt-Christmas-LED-Script-for-Archer-C2300-Only./main/christmas" && chmod +x /usr/bin/christmas' 'githubusercontent.com')"
+```
+
+2. Check that it downloaded properly:
+
+```sh
+head -n 2 /usr/bin/christmas
+```
+It should output: #!/usr/bin/ucode
+
+3. If you want, preserve it so that it does not get wiped after SysUpgrades:
+
+```sh
+echo "/usr/bin/christmas" > /etc/sysupgrade.conf
+```
+
+4. Verify it is saved:
+
+```sh
+sysupgrade -l | grep christmas
+```
+It should output /usr/bin/christmas
+
+Note: This will only stay as long as you select in the sysupgrade popup "Keep settings and configurations intact"
 
 Warning: This maybe break your backlight button in OpenWrt, nevertheless the backlight button script is not working, only once but it is now removed.
 
