@@ -9,11 +9,22 @@ Christmas LED Script for the Archer C2300 V1 only. No universal script exists fo
 Modes: Auto, 1,2,3,4,5,6,7,next example: "christmas auto" "christmas 3" "christmas next" (Note: "christmas next" can be used to go to the next 
 christmas mode no matter in auto or a specific mode.)
 
+
 • Mode 1: Traveling sine wave across all 9 LEDs.
+
+
 • Mode 2: Shooting comet with a soft decaying tail.
+
+
 • Mode 3: Center-outward breathing ripple using dists.
+
+
 • Mode 4: Knight Rider / Cylon scanner bouncing back and forth.
+
+
 • Mode 5: Random starfield twinkle with slow decay.
+
+
 • Mode 6 & 7: Launch/charge-up sequence that triggers blast_and_fade()—flashing the dual-color amber:wan LED, expanding a shockwave outward using dists, and leaving glowing, flickering embers that slowly burn out
 
 
