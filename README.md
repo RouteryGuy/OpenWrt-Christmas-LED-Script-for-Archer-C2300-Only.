@@ -7,7 +7,7 @@ Christmas LED Script for the Archer C2300 V1 only. No universal script exists fo
 
 
 Modes: Auto, 1,2,3,4,5,6,7,next example: "christmas auto" "christmas 3" "christmas next" (Note: "christmas next" can be used to go to the next 
-christmas mode no matter in auto or a specific mode.)
+christmas mode only in a selected mode.)
 
 
 • Mode 1: Traveling sine wave across all 9 LEDs.
