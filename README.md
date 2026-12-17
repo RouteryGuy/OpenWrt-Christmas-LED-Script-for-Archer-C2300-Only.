@@ -28,7 +28,7 @@ It should output: #!/usr/bin/ucode
 3. If you want, preserve it so that it does not get wiped after SysUpgrades:
 
 ```sh
-echo "/usr/bin/christmas" > /etc/sysupgrade.conf
+echo "/usr/bin/christmas" >> /etc/sysupgrade.conf
 ```
 
 4. Verify it is saved:
